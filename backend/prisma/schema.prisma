@@ -1,0 +1,210 @@
+// ---------------------------------------------------------------------------
+// NotifyX — PostgreSQL schema
+//
+// Conventions:
+//   - UUIDv7 primary keys: time-ordered, index-friendly, no sequence hotspot.
+//   - Prisma field names stay camelCase; physical columns are snake_case.
+//   - Timestamps are stored as `timestamptz` so the database keeps UTC
+//     semantics regardless of the client/session time zone.
+//   - Provider names are plain strings: providers are pluggable and must not
+//     require a migration when a new one is added.
+// ---------------------------------------------------------------------------
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+}
+
+enum NotificationStatus {
+  PENDING
+  QUEUED
+  PROCESSING
+  SENT
+  DELIVERED
+  FAILED
+  CANCELLED
+  SUPPRESSED
+}
+
+enum NotificationPriority {
+  LOW
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+enum AttemptStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  TIMEOUT
+  RATE_LIMITED
+}
+
+enum DeviceType {
+  IOS
+  ANDROID
+  WEB
+}
+
+// ---------------------------------------------------------------------------
+// Models
+// ---------------------------------------------------------------------------
+
+model User {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  email     String   @unique
+  phone     String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  notifications Notification[]
+  preference    UserPreference?
+  deviceTokens  DeviceToken[]
+
+  @@map("users")
+}
+
+model Notification {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  userId         String               @map("user_id") @db.Uuid
+  eventType      String               @map("event_type")
+  status         NotificationStatus   @default(PENDING)
+  priority       NotificationPriority @default(NORMAL)
+  idempotencyKey String               @map("idempotency_key")
+  idempotencyRequestHash String?      @map("idempotency_request_hash")
+  payload        Json
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  deliveries NotificationDelivery[]
+  deadLetterJobs DeadLetterJob[]
+
+  // Idempotency is scoped to the user that submitted the request: two users
+  // may legitimately use the same client-generated key.
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@map("notifications")
+}
+
+model NotificationDelivery {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  notificationId String              @map("notification_id") @db.Uuid
+  channel        NotificationChannel
+  status         NotificationStatus  @default(PENDING)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  notification Notification          @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  attempts     NotificationAttempt[]
+  deadLetterJobs DeadLetterJob[]
+
+  // One delivery per channel per notification. This is the row a worker
+  // claims and updates independently of the other channels.
+  @@unique([notificationId, channel])
+  @@index([status, createdAt])
+  @@index([notificationId, status])
+  @@map("notification_deliveries")
+}
+
+model NotificationAttempt {
+  id                 String        @id @default(uuid(7)) @db.Uuid
+  deliveryId         String        @map("delivery_id") @db.Uuid
+  provider           String
+  attemptNumber      Int           @map("attempt_number")
+  status             AttemptStatus @default(PENDING)
+  errorMessage       String?       @map("error_message")
+  providerMessageId  String?       @map("provider_message_id")
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  delivery NotificationDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  // An attempt number is unique within a delivery, so a retry can never
+  // silently overwrite (or duplicate) an earlier attempt.
+  @@unique([deliveryId, attemptNumber])
+  @@index([deliveryId, createdAt])
+  @@map("notification_attempts")
+}
+
+model NotificationTemplate {
+  id        String              @id @default(uuid(7)) @db.Uuid
+  name      String
+  eventType String              @map("event_type")
+  channel   NotificationChannel
+  subject   String?
+  content   String
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  // Template lookup is always "which template handles this event on this
+  // channel?". The index also makes future locale/version columns cheap to add.
+  @@index([eventType, channel])
+  @@map("notification_templates")
+}
+
+model UserPreference {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  userId       String  @unique @map("user_id") @db.Uuid
+  emailEnabled Boolean @map("email_enabled")
+  smsEnabled   Boolean @map("sms_enabled")
+  pushEnabled  Boolean @map("push_enabled")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
+}
+
+model DeviceToken {
+  id         String     @id @default(uuid(7)) @db.Uuid
+  userId     String     @map("user_id") @db.Uuid
+  token      String     @unique
+  deviceType DeviceType @map("device_type")
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("device_tokens")
+}
+
+model DeadLetterJob {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  notificationId String              @map("notification_id") @db.Uuid
+  deliveryId     String              @map("delivery_id") @db.Uuid
+  channel        NotificationChannel
+  jobId          String?             @map("job_id")
+  attemptsMade   Int                 @map("attempts_made")
+  errorName      String?             @map("error_name")
+  errorMessage   String?             @map("error_message")
+  failedAt       DateTime            @map("failed_at") @db.Timestamptz(3)
+  replayedAt     DateTime?           @map("replayed_at") @db.Timestamptz(3)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  notification Notification         @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  delivery     NotificationDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([notificationId, channel])
+  @@index([replayedAt, createdAt])
+  @@map("dead_letter_jobs")
+}

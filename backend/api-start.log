@@ -1,0 +1,31 @@
+{"event":"database.connection.retry","attempt":1,"maxAttempts":5,"nextRetryMs":1500,"name":"PrismaClientKnownRequestError","message":"\nInvalid `prisma.$queryRaw()` invocation:\n\n\nRaw query failed. Code: `N/A`. Message: `Can't reach database server at ep-empty-bonus-aneyeo71-pooler.c-6.us-east-1.aws.neon.tech`","code":"P2010","meta":{"driverAdapterError":{"name":"DriverAdapterError","cause":{"kind":"DatabaseNotReachable","host":"ep-empty-bonus-aneyeo71-pooler.c-6.us-east-1.aws.neon.tech"}}},"timestamp":"2026-11-04T09:23:22.176Z","level":"warn","service":"notifyx-api","context":"PrismaService"}
+{"event":"database.connection.retry","attempt":2,"maxAttempts":5,"nextRetryMs":3000,"name":"PrismaClientKnownRequestError","message":"\nInvalid `prisma.$queryRaw()` invocation:\n\n\nRaw query failed. Code: `N/A`. Message: `Can't reach database server at ep-empty-bonus-aneyeo71-pooler.c-6.us-east-1.aws.neon.tech`","code":"P2010","meta":{"driverAdapterError":{"name":"DriverAdapterError","cause":{"kind":"DatabaseNotReachable","host":"ep-empty-bonus-aneyeo71-pooler.c-6.us-east-1.aws.neon.tech"}}},"timestamp":"2026-11-04T09:23:23.961Z","level":"warn","service":"notifyx-api","context":"PrismaService"}
+{"event":"database.connected","adapter":"postgres","attempt":3,"timestamp":"2026-11-04T09:23:29.205Z","level":"log","service":"notifyx-api","context":"PrismaService"}
+{"message":"Starting Nest application...","timestamp":"2026-11-04T09:23:29.232Z","level":"log","service":"notifyx-api","context":"NestFactory"}
+{"message":"UsersModule dependencies initialized","timestamp":"2026-11-04T09:23:29.241Z","level":"log","service":"notifyx-api","context":"InstanceLoader"}
+{"message":"TemplatesModule dependencies initialized","timestamp":"2026-11-04T09:23:29.247Z","level":"log","service":"notifyx-api","context":"InstanceLoader"}
+{"message":"ConfigHostModule dependencies initialized","timestamp":"2026-11-04T09:23:29.256Z","level":"log","service":"notifyx-api","context":"InstanceLoader"}
+{"message":"ConfigModule dependencies initialized","timestamp":"2026-11-04T09:23:29.262Z","level":"log","service":"notifyx-api","context":"InstanceLoader"}
+{"message":"AppConfigModule dependencies initialized","timestamp":"2026-11-04T09:23:29.267Z","level":"log","service":"notifyx-api","context":"InstanceLoader"}
+{"message":"LoggerModule dependencies initialized","timestamp":"2026-11-04T09:23:29.279Z","level":"log","service":"notifyx-api","context":"InstanceLoader"}
+{"message":"PrismaModule dependencies initialized","timestamp":"2026-11-04T09:23:29.299Z","level":"log","service":"notifyx-api","context":"InstanceLoader"}
+{"message":"AppModule dependencies initialized","timestamp":"2026-11-04T09:23:29.317Z","level":"log","service":"notifyx-api","context":"InstanceLoader"}
+{"message":"ProvidersModule dependencies initialized","timestamp":"2026-11-04T09:23:29.329Z","level":"log","service":"notifyx-api","context":"InstanceLoader"}
+{"message":"HealthModule dependencies initialized","timestamp":"2026-11-04T09:23:29.344Z","level":"log","service":"notifyx-api","context":"InstanceLoader"}
+{"message":"QueueModule dependencies initialized","timestamp":"2026-11-04T09:23:29.354Z","level":"log","service":"notifyx-api","context":"InstanceLoader"}
+{"message":"NotificationsModule dependencies initialized","timestamp":"2026-11-04T09:23:29.372Z","level":"log","service":"notifyx-api","context":"InstanceLoader"}
+{"message":"HealthController {/api/v1/health}:","timestamp":"2026-11-04T09:23:29.379Z","level":"log","service":"notifyx-api","context":"RoutesResolver"}
+{"message":"Mapped {/api/v1/health, GET} route","timestamp":"2026-11-04T09:23:29.383Z","level":"log","service":"notifyx-api","context":"RouterExplorer"}
+{"message":"Mapped {/api/v1/health/ready, GET} route","timestamp":"2026-11-04T09:23:29.392Z","level":"log","service":"notifyx-api","context":"RouterExplorer"}
+{"message":"NotificationsController {/api/v1/notifications}:","timestamp":"2026-11-04T09:23:29.400Z","level":"log","service":"notifyx-api","context":"RoutesResolver"}
+{"message":"Mapped {/api/v1/notifications, POST} route","timestamp":"2026-11-04T09:23:29.403Z","level":"log","service":"notifyx-api","context":"RouterExplorer"}
+{"message":"Mapped {/api/v1/notifications, GET} route","timestamp":"2026-11-04T09:23:29.413Z","level":"log","service":"notifyx-api","context":"RouterExplorer"}
+{"message":"Mapped {/api/v1/notifications/:id/attempts, GET} route","timestamp":"2026-11-04T09:23:29.420Z","level":"log","service":"notifyx-api","context":"RouterExplorer"}
+{"message":"Mapped {/api/v1/notifications/:id, GET} route","timestamp":"2026-11-04T09:23:29.424Z","level":"log","service":"notifyx-api","context":"RouterExplorer"}
+{"message":"Mapped {/api/v1/notifications/:id/retry, POST} route","timestamp":"2026-11-04T09:23:29.431Z","level":"log","service":"notifyx-api","context":"RouterExplorer"}
+{"message":"DeadLettersController {/api/v1/dead-letters}:","timestamp":"2026-11-04T09:23:29.437Z","level":"log","service":"notifyx-api","context":"RoutesResolver"}
+{"message":"Mapped {/api/v1/dead-letters, GET} route","timestamp":"2026-11-04T09:23:29.442Z","level":"log","service":"notifyx-api","context":"RouterExplorer"}
+{"message":"Mapped {/api/v1/dead-letters/:id, GET} route","timestamp":"2026-11-04T09:23:29.447Z","level":"log","service":"notifyx-api","context":"RouterExplorer"}
+{"message":"Mapped {/api/v1/dead-letters/:id/replay, POST} route","timestamp":"2026-11-04T09:23:29.457Z","level":"log","service":"notifyx-api","context":"RouterExplorer"}
+{"message":"Nest application successfully started","timestamp":"2026-11-04T09:23:29.468Z","level":"log","service":"notifyx-api","context":"NestApplication"}
+{"event":"application.started","service":"notifyx-api","version":"0.1.0","environment":"development","port":3002,"pid":18120,"timestamp":"2026-11-04T09:23:29.496Z","level":"log"}

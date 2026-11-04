@@ -1,0 +1,4 @@
+# Guards
+#
+# Reserved for cross-cutting request guards (API-key auth, tenant resolution,
+# scopes, rate limiting). Intentionally empty in this phase.

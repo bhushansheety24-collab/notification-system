@@ -1,0 +1,4 @@
+# Generated artifacts
+src/generated/
+dist/
+coverage/
