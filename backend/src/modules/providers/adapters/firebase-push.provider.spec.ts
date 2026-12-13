@@ -1,32 +1,45 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FirebasePushProvider } from './firebase-push.provider.js';
-import { FirebasePushError } from '../../../common/errors/firebase-push.error.js';
-import { getApps } from 'firebase-admin/app';
-import { getMessaging } from 'firebase-admin/messaging';
-import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-const sendEachForMulticast = vi.fn();
+// Untyped mocks accept any arguments and return values, as in Vitest.
+type AnyFn = (...args: any[]) => any;
 
-vi.mock('node:fs', () => ({
-  readFileSync: vi.fn(() =>
-    JSON.stringify({
-      project_id: 'project-id',
-      client_email: 'firebase@example.com',
-      private_key: '-----BEGIN PRIVATE KEY-----\\nKEY\\n-----END PRIVATE KEY-----',
-    }),
-  ),
+// ESM module mocks must be registered before the module under test is
+// imported, so the imports below are dynamic.
+// Only `readFileSync` is replaced; the rest of `fs` stays real because other
+// modules (loaded transitively) depend on it.
+const realFs = await import('node:fs');
+const mockReadFileSync = jest.fn<AnyFn>(() =>
+  JSON.stringify({
+    project_id: 'project-id',
+    client_email: 'firebase@example.com',
+    private_key: '-----BEGIN PRIVATE KEY-----\\nKEY\\n-----END PRIVATE KEY-----',
+  }),
+);
+
+jest.unstable_mockModule('node:fs', () => ({
+  ...realFs,
+  default: { ...realFs.default, readFileSync: mockReadFileSync },
+  readFileSync: mockReadFileSync,
 }));
 
-vi.mock('firebase-admin/app', () => ({
-  getApps: vi.fn(() => []),
-  getApp: vi.fn(),
-  initializeApp: vi.fn(() => ({})),
-  cert: vi.fn(() => ({})),
+jest.unstable_mockModule('firebase-admin/app', () => ({
+  getApps: jest.fn<AnyFn>(() => []),
+  getApp: jest.fn<AnyFn>(),
+  initializeApp: jest.fn<AnyFn>(() => ({})),
+  cert: jest.fn<AnyFn>(() => ({})),
 }));
 
-vi.mock('firebase-admin/messaging', () => ({
-  getMessaging: vi.fn(() => ({ sendEachForMulticast })),
+jest.unstable_mockModule('firebase-admin/messaging', () => ({
+  getMessaging: jest.fn<AnyFn>(),
 }));
+
+const { getApps } = await import('firebase-admin/app');
+const { getMessaging } = await import('firebase-admin/messaging');
+const { readFileSync } = await import('node:fs');
+const { FirebasePushProvider } = await import('./firebase-push.provider.js');
+const { FirebasePushError } = await import(
+  '../../../common/errors/firebase-push.error.js'
+);
 
 describe('FirebasePushProvider', () => {
   const config = {
@@ -34,23 +47,23 @@ describe('FirebasePushProvider', () => {
   };
 
   const logger = {
-    log: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
+    log: jest.fn<AnyFn>(),
+    warn: jest.fn<AnyFn>(),
+    error: jest.fn<AnyFn>(),
   };
 
-  let sendEachForMulticast: ReturnType<typeof vi.fn>;
+  let sendEachForMulticast: jest.Mock<AnyFn>;
 
   beforeEach(() => {
-    sendEachForMulticast = vi.fn();
-    vi.mocked(getApps).mockReturnValue([] as never);
-    vi.mocked(getMessaging).mockReturnValue({
+    sendEachForMulticast = jest.fn<AnyFn>();
+    jest.mocked(getApps).mockReturnValue([] as never);
+    jest.mocked(getMessaging).mockReturnValue({
       sendEachForMulticast,
     } as never);
   });
 
   afterEach(() => {
-    vi.clearAllMocks();
+    jest.clearAllMocks();
   });
 
   it('sends a push notification and returns accepted message ids', async () => {
@@ -168,7 +181,7 @@ describe('FirebasePushProvider', () => {
   });
 
   it('throws when configuration is missing', async () => {
-    vi.mocked(readFileSync).mockImplementationOnce(() => {
+    jest.mocked(readFileSync).mockImplementationOnce(() => {
       throw new Error('ENOENT');
     });
 

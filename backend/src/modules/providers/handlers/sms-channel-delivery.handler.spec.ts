@@ -1,12 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, jest } from '@jest/globals';
 import { UnrecoverableError } from 'bullmq';
 import { SmsChannelDeliveryHandler } from './sms-channel-delivery.handler.js';
 import type { SmsProvider } from '../sms/sms-provider.js';
 import { NotificationChannel } from '../../notifications/notifications.enums.js';
 
+// Untyped mocks accept any arguments and return values, as in Vitest.
+type AnyFn = (...args: any[]) => any;
+
 describe('SmsChannelDeliveryHandler', () => {
   it('delegates SMS delivery to the SMS provider', async () => {
-    const send = vi.fn().mockResolvedValue({
+    const send = jest.fn<AnyFn>().mockResolvedValue({
       provider: 'twilio',
       messageId: 'SM123',
       status: 'accepted',
@@ -18,7 +21,7 @@ describe('SmsChannelDeliveryHandler', () => {
 
     const handler = new SmsChannelDeliveryHandler(
       smsProvider,
-      { log: vi.fn() } as never,
+      { log: jest.fn<AnyFn>() } as never,
     );
 
     const result = await handler.deliver({
@@ -48,7 +51,7 @@ describe('SmsChannelDeliveryHandler', () => {
   });
 
   it('uses payload.to as a recipient override', async () => {
-    const send = vi.fn().mockResolvedValue({
+    const send = jest.fn<AnyFn>().mockResolvedValue({
       provider: 'twilio',
       messageId: 'SM123',
       status: 'accepted',
@@ -60,7 +63,7 @@ describe('SmsChannelDeliveryHandler', () => {
 
     const handler = new SmsChannelDeliveryHandler(
       smsProvider,
-      { log: vi.fn() } as never,
+      { log: jest.fn<AnyFn>() } as never,
     );
 
     await handler.deliver({
@@ -83,8 +86,8 @@ describe('SmsChannelDeliveryHandler', () => {
 
   it('throws an unrecoverable error for an invalid phone number', async () => {
     const handler = new SmsChannelDeliveryHandler(
-      { provider: 'twilio', send: vi.fn() } as never,
-      { log: vi.fn() } as never,
+      { provider: 'twilio', send: jest.fn<AnyFn>() } as never,
+      { log: jest.fn<AnyFn>() } as never,
     );
 
     await expect(
@@ -105,8 +108,8 @@ describe('SmsChannelDeliveryHandler', () => {
 
   it('throws an unrecoverable error for a non-SMS channel', async () => {
     const handler = new SmsChannelDeliveryHandler(
-      { provider: 'twilio', send: vi.fn() } as never,
-      { log: vi.fn() } as never,
+      { provider: 'twilio', send: jest.fn<AnyFn>() } as never,
+      { log: jest.fn<AnyFn>() } as never,
     );
 
     await expect(

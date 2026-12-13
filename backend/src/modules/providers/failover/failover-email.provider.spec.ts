@@ -1,17 +1,20 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, jest } from '@jest/globals';
 import type { AppLogger } from '../../../common/logger/app.logger.js';
 import type { EmailMessage, EmailProvider, EmailSendResult } from '../email/email-provider.js';
 import { FailoverEmailProvider } from './failover-email.provider.js';
 
+// Untyped mocks accept any arguments and return values, as in Vitest.
+type AnyFn = (...args: any[]) => any;
+
 function createProvider(name: string, behavior: (message: EmailMessage) => Promise<EmailSendResult>) {
   return {
     provider: name,
-    send: vi.fn(behavior),
+    send: jest.fn<AnyFn>(behavior),
   } as unknown as EmailProvider;
 }
 
 const logger = {
-  warn: vi.fn(),
+  warn: jest.fn<AnyFn>(),
 } as unknown as AppLogger;
 
 const message: EmailMessage = {
@@ -41,7 +44,7 @@ describe('FailoverEmailProvider', () => {
     const result = await failover.send(message);
 
     expect(result).toEqual({ provider: 'resend-primary', messageId: 'msg-1' });
-    expect(primary.send).toHaveBeenCalledOnce();
+    expect(primary.send).toHaveBeenCalledTimes(1);
     expect(backup.send).not.toHaveBeenCalled();
   });
 
@@ -64,8 +67,8 @@ describe('FailoverEmailProvider', () => {
     const result = await failover.send(message);
 
     expect(result).toEqual({ provider: 'resend-backup', messageId: 'msg-2' });
-    expect(primary.send).toHaveBeenCalledOnce();
-    expect(backup.send).toHaveBeenCalledOnce();
+    expect(primary.send).toHaveBeenCalledTimes(1);
+    expect(backup.send).toHaveBeenCalledTimes(1);
   });
 
   it('does not fail over for a permanent failure', async () => {
@@ -135,6 +138,6 @@ describe('FailoverEmailProvider', () => {
     await expect(failover.send(message)).resolves.toMatchObject({
       provider: 'resend-backup',
     });
-    expect(primary.send).toHaveBeenCalledOnce();
+    expect(primary.send).toHaveBeenCalledTimes(1);
   });
 });

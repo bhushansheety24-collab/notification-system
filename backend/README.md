@@ -256,10 +256,10 @@ running one instance, `3 × DATABASE_POOL_MAX` must stay below PostgreSQL's
 | `npm run typecheck` | Type-check source and tests without emitting |
 | `npm run lint` | Oxlint (type-aware) |
 | `npm run format` | Prettier |
-| `npm test` | Unit tests (Vitest) |
-| `npm run test:e2e` | HTTP end-to-end tests (Redis-backed suite skipped by default) |
+| `npm test` | Unit tests (Jest + ts-jest) |
+| `npm run test:e2e` | HTTP end-to-end tests, Vitest (Redis-backed suite skipped by default) |
 | `npm run test:queue` | Redis-backed queue integration suite (`RUN_REDIS_TESTS=1`) |
-| `npm run test:cov` | Unit tests with coverage |
+| `npm run test:cov` | Unit tests with coverage (`coverage/`) |
 | `npm run prisma:validate` | Validate `schema.prisma` |
 | `npm run prisma:generate` | Regenerate the Prisma Client |
 | `npm run prisma:format` | Format the schema |

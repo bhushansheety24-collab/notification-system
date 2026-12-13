@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@jest/globals';
 import type { AppConfigService } from '../../config/app-config.service.js';
 import { HealthService } from './health.service.js';
 

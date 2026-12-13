@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { AppLogger } from '../../../common/logger/app.logger.js';
 import type { AppConfigService } from '../../../config/app-config.service.js';
 import {
@@ -8,6 +8,9 @@ import {
 import { NOTIFICATION_JOB_NAME } from '../queue.constants.js';
 import type { NotificationQueueFactory } from '../queue.factory.js';
 import { NotificationQueueProducer } from './notification-queue.producer.js';
+
+// Untyped mocks accept any arguments and return values, as in Vitest.
+type AnyFn = (...args: any[]) => any;
 
 const NOTIFICATION_ID = '44444444-4444-4444-8444-444444444444';
 const EMAIL_DELIVERY_ID = '55555555-5555-4555-8555-555555555555';
@@ -32,10 +35,10 @@ const smsDelivery = {
 
 function createHarness() {
   const queue = {
-    addBulk: vi.fn(),
-    add: vi.fn(),
-    getJob: vi.fn(),
-    close: vi.fn().mockResolvedValue(undefined),
+    addBulk: jest.fn<AnyFn>(),
+    add: jest.fn<AnyFn>(),
+    getJob: jest.fn<AnyFn>(),
+    close: jest.fn<AnyFn>().mockResolvedValue(undefined),
   };
 
   const config = {
@@ -45,16 +48,16 @@ function createHarness() {
   } as unknown as AppConfigService;
 
   const logger = {
-    log: vi.fn(),
-    error: vi.fn(),
-    warn: vi.fn(),
-    debug: vi.fn(),
-    verbose: vi.fn(),
-    fatal: vi.fn(),
+    log: jest.fn<AnyFn>(),
+    error: jest.fn<AnyFn>(),
+    warn: jest.fn<AnyFn>(),
+    debug: jest.fn<AnyFn>(),
+    verbose: jest.fn<AnyFn>(),
+    fatal: jest.fn<AnyFn>(),
   };
 
   const factory = {
-    create: vi.fn(() => queue),
+    create: jest.fn<AnyFn>(() => queue),
   };
 
   return {
@@ -89,7 +92,7 @@ describe('NotificationQueueProducer', () => {
       'request-123',
     );
 
-    expect(queue.addBulk).toHaveBeenCalledOnce();
+    expect(queue.addBulk).toHaveBeenCalledTimes(1);
 
     const jobs = queue.addBulk.mock.calls[0][0] as Array<{
       name: string;
@@ -136,9 +139,9 @@ describe('NotificationQueueProducer', () => {
 
   it('retries an existing failed job instead of creating a duplicate', async () => {
     const { producer, queue } = harness;
-    const retry = vi.fn().mockResolvedValue(undefined);
+    const retry = jest.fn<AnyFn>().mockResolvedValue(undefined);
     queue.getJob.mockResolvedValue({
-      getState: vi.fn().mockResolvedValue('failed'),
+      getState: jest.fn<AnyFn>().mockResolvedValue('failed'),
       retry,
     });
 
@@ -182,9 +185,9 @@ describe('NotificationQueueProducer', () => {
 
   it('does not enqueue when the job is already waiting', async () => {
     const { producer, queue } = harness;
-    const retry = vi.fn();
+    const retry = jest.fn<AnyFn>();
     queue.getJob.mockResolvedValue({
-      getState: vi.fn().mockResolvedValue('waiting'),
+      getState: jest.fn<AnyFn>().mockResolvedValue('waiting'),
       retry,
     });
 
@@ -202,8 +205,8 @@ describe('NotificationQueueProducer', () => {
   it('fails a retry when BullMQ reports an unknown job state', async () => {
     const { producer, queue } = harness;
     queue.getJob.mockResolvedValue({
-      getState: vi.fn().mockResolvedValue('unknown'),
-      retry: vi.fn(),
+      getState: jest.fn<AnyFn>().mockResolvedValue('unknown'),
+      retry: jest.fn<AnyFn>(),
     });
 
     await expect(
@@ -221,6 +224,6 @@ describe('NotificationQueueProducer', () => {
     await producer.onApplicationShutdown();
     await producer.onApplicationShutdown();
 
-    expect(queue.close).toHaveBeenCalledOnce();
+    expect(queue.close).toHaveBeenCalledTimes(1);
   });
 });

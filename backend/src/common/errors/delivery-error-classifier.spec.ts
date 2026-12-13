@@ -1,5 +1,5 @@
 import { UnrecoverableError } from 'bullmq';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from '@jest/globals';
 import { EmailProviderError } from './email-provider.error.js';
 import {
   describeDeliveryError,

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { UnrecoverableError, type Job } from 'bullmq';
 import type { AppLogger } from '../../../common/logger/app.logger.js';
 import type { PrismaService } from '../../../infrastructure/prisma/prisma.service.js';
@@ -13,6 +13,9 @@ import type { ChannelDeliveryHandler } from '../ports/channel-delivery-handler.j
 import { FakePrisma } from '../../../../test/support/fake-prisma.js';
 import { DeadLetterService } from '../dead-letter/dead-letter.service.js';
 import { NotificationJobProcessor } from './notification-job.processor.js';
+
+// Untyped mocks accept any arguments and return values, as in Vitest.
+type AnyFn = (...args: any[]) => any;
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -49,11 +52,11 @@ function createHarness() {
 
   const handler = {
     provider: 'test-provider',
-    deliver: vi.fn(),
+    deliver: jest.fn<AnyFn>(),
   };
 
   const deadLetters = {
-    record: vi.fn().mockResolvedValue(undefined),
+    record: jest.fn<AnyFn>().mockResolvedValue(undefined),
   };
 
   const processor = new NotificationJobProcessor(
@@ -63,7 +66,7 @@ function createHarness() {
     silentLogger as unknown as AppLogger,
   );
 
-  return { prisma, notification, delivery, handler, processor };
+  return { prisma, notification, delivery, handler, deadLetters, processor };
 }
 
 interface JobOverrides {
@@ -263,5 +266,129 @@ describe('NotificationJobProcessor', () => {
         (delivery) => delivery.id === harness.delivery.id,
       )?.status,
     ).toBe(NotificationStatus.FAILED);
+  });
+});
+
+describe('NotificationJobProcessor retry handling', () => {
+  let harness: ReturnType<typeof createHarness>;
+
+  const deliveryStatus = () =>
+    harness.prisma.deliveries.find(
+      (delivery) => delivery.id === harness.delivery.id,
+    )?.status;
+
+  beforeEach(() => {
+    harness = createHarness();
+  });
+
+  it('rethrows a transient failure so BullMQ schedules a retry, without dead-lettering', async () => {
+    harness.handler.deliver.mockRejectedValue(new Error('provider timeout'));
+
+    await expect(
+      harness.processor.process(jobFor(harness, { attempts: 3, attemptsMade: 0 })),
+    ).rejects.toThrow('provider timeout');
+
+    expect(deliveryStatus()).toBe(NotificationStatus.QUEUED);
+    expect(harness.deadLetters.record).not.toHaveBeenCalled();
+  });
+
+  it('dead-letters the job on the final attempt', async () => {
+    const failure = new Error('provider timeout');
+    harness.handler.deliver.mockRejectedValue(failure);
+
+    await expect(
+      harness.processor.process(
+        jobFor(harness, { id: 'job-42', attempts: 3, attemptsMade: 2 }),
+      ),
+    ).rejects.toBe(failure);
+
+    expect(deliveryStatus()).toBe(NotificationStatus.FAILED);
+    expect(harness.deadLetters.record).toHaveBeenCalledWith(
+      { id: 'job-42', attemptsMade: 2 },
+      {
+        id: harness.delivery.id,
+        notificationId: harness.notification.id,
+        channel: NotificationChannel.EMAIL,
+      },
+      failure,
+    );
+  });
+
+  it('short-circuits retries for a permanent provider failure (retryable: false)', async () => {
+    const permanent = Object.assign(new Error('invalid recipient'), {
+      retryable: false,
+    });
+    harness.handler.deliver.mockRejectedValue(permanent);
+
+    // First of three attempts, but the error is permanent: fail now.
+    await expect(
+      harness.processor.process(jobFor(harness, { attempts: 3, attemptsMade: 0 })),
+    ).rejects.toBe(permanent);
+
+    expect(deliveryStatus()).toBe(NotificationStatus.FAILED);
+    expect(harness.deadLetters.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a raw HTTP 4xx as permanent but 429 as retryable', async () => {
+    harness.handler.deliver.mockRejectedValueOnce(
+      Object.assign(new Error('too many requests'), { statusCode: 429 }),
+    );
+
+    await expect(
+      harness.processor.process(jobFor(harness, { attempts: 3 })),
+    ).rejects.toThrow();
+    expect(deliveryStatus()).toBe(NotificationStatus.QUEUED);
+
+    harness.handler.deliver.mockRejectedValueOnce(
+      Object.assign(new Error('forbidden'), { statusCode: 403 }),
+    );
+
+    await expect(
+      harness.processor.process(jobFor(harness, { attempts: 3 })),
+    ).rejects.toThrow();
+    expect(deliveryStatus()).toBe(NotificationStatus.FAILED);
+  });
+
+  it('records the failover provider that actually failed on the attempt row', async () => {
+    harness.handler.deliver.mockRejectedValue(
+      Object.assign(new Error('backup down'), { provider: 'resend-backup' }),
+    );
+
+    await expect(
+      harness.processor.process(jobFor(harness)),
+    ).rejects.toThrow('backup down');
+
+    expect(harness.prisma.attempts[0]).toMatchObject({
+      provider: 'resend-backup',
+      status: AttemptStatus.FAILED,
+    });
+  });
+
+  it('passes a provider idempotency key that is stable per attempt number', async () => {
+    harness.handler.deliver.mockRejectedValueOnce(new Error('timeout'));
+    harness.handler.deliver.mockResolvedValueOnce({ provider: 'test-provider' });
+
+    await harness.processor
+      .process(jobFor(harness, { attemptsMade: 0 }))
+      .catch(() => undefined);
+    await harness.processor.process(jobFor(harness, { attemptsMade: 1 }));
+
+    const keys = harness.handler.deliver.mock.calls.map(
+      ([input]) => (input as { idempotencyKey: string }).idempotencyKey,
+    );
+    const prefix = `${harness.notification.id}:${NotificationChannel.EMAIL}`;
+
+    expect(keys).toEqual([`${prefix}:1`, `${prefix}:2`]);
+    expect(deliveryStatus()).toBe(NotificationStatus.SENT);
+  });
+
+  it('still surfaces the provider error when writing the dead letter fails', async () => {
+    const failure = new Error('provider timeout');
+    harness.handler.deliver.mockRejectedValue(failure);
+    harness.deadLetters.record.mockRejectedValue(new Error('postgres down'));
+
+    await expect(
+      harness.processor.process(jobFor(harness, { attempts: 1 })),
+    ).rejects.toBe(failure);
   });
 });

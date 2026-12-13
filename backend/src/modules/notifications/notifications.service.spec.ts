@@ -3,7 +3,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { AppLogger } from '../../common/logger/app.logger.js';
 import type {
   NotificationAttempt,
@@ -23,6 +23,9 @@ import {
 } from './notifications.enums.js';
 import type { NotificationWithDeliveries } from './notifications.mapper.js';
 import { NotificationsService } from './notifications.service.js';
+
+// Untyped mocks accept any arguments and return values, as in Vitest.
+type AnyFn = (...args: any[]) => any;
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const NOTIFICATION_ID = '44444444-4444-4444-8444-444444444444';
@@ -82,42 +85,42 @@ function createDto(): CreateNotificationDto {
 
 function createHarness() {
   const tx = {
-    user: { findUnique: vi.fn() },
+    user: { findUnique: jest.fn<AnyFn>() },
     notification: {
-      create: vi.fn(),
-      findUnique: vi.fn(),
-      update: vi.fn(),
-      updateMany: vi.fn(),
+      create: jest.fn<AnyFn>(),
+      findUnique: jest.fn<AnyFn>(),
+      update: jest.fn<AnyFn>(),
+      updateMany: jest.fn<AnyFn>(),
     },
-    notificationDelivery: { updateMany: vi.fn() },
+    notificationDelivery: { updateMany: jest.fn<AnyFn>() },
   };
 
   const prisma = {
     notification: {
-      findUnique: vi.fn(),
-      findMany: vi.fn(),
+      findUnique: jest.fn<AnyFn>(),
+      findMany: jest.fn<AnyFn>(),
     },
     notificationAttempt: {
-      findMany: vi.fn(),
+      findMany: jest.fn<AnyFn>(),
     },
-    $transaction: vi.fn(
+    $transaction: jest.fn<AnyFn>(
       async (callback: (client: typeof tx) => Promise<unknown>) =>
         callback(tx),
     ),
   };
 
   const queueProducer = {
-    enqueueNotification: vi.fn().mockResolvedValue(undefined),
-    retryNotification: vi.fn().mockResolvedValue([]),
+    enqueueNotification: jest.fn<AnyFn>().mockResolvedValue(undefined),
+    retryNotification: jest.fn<AnyFn>().mockResolvedValue([]),
   };
 
   const logger = {
-    log: vi.fn(),
-    error: vi.fn(),
-    warn: vi.fn(),
-    debug: vi.fn(),
-    verbose: vi.fn(),
-    fatal: vi.fn(),
+    log: jest.fn<AnyFn>(),
+    error: jest.fn<AnyFn>(),
+    warn: jest.fn<AnyFn>(),
+    debug: jest.fn<AnyFn>(),
+    verbose: jest.fn<AnyFn>(),
+    fatal: jest.fn<AnyFn>(),
   };
 
   return {
@@ -173,7 +176,7 @@ describe('NotificationsService', () => {
     expect(result.notification.deliveries).toHaveLength(2);
     expect(result.notification.status).toBe(NotificationStatus.QUEUED);
     expect(prisma.$transaction).toHaveBeenCalledTimes(2);
-    expect(queueProducer.enqueueNotification).toHaveBeenCalledOnce();
+    expect(queueProducer.enqueueNotification).toHaveBeenCalledTimes(1);
     expect(queueProducer.enqueueNotification).toHaveBeenCalledWith(
       expect.objectContaining({ id: NOTIFICATION_ID }),
       [
@@ -252,8 +255,8 @@ describe('NotificationsService', () => {
     expect(result.duplicate).toBe(true);
     expect(result.notification.id).toBe(NOTIFICATION_ID);
     expect(result.notification.status).toBe(NotificationStatus.QUEUED);
-    expect(queueProducer.enqueueNotification).toHaveBeenCalledOnce();
-    expect(prisma.$transaction).toHaveBeenCalledOnce();
+    expect(queueProducer.enqueueNotification).toHaveBeenCalledTimes(1);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
 
   it('does not overwrite a worker status when marking a replay QUEUED', async () => {
@@ -324,7 +327,7 @@ describe('NotificationsService', () => {
     expect(result.duplicate).toBe(true);
     expect(result.notification.id).toBe(existing.id);
     expect(prisma.notification.findUnique).toHaveBeenCalledTimes(2);
-    expect(queueProducer.enqueueNotification).toHaveBeenCalledOnce();
+    expect(queueProducer.enqueueNotification).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a notification for an unknown user', async () => {

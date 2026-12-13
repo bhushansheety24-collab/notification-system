@@ -1,11 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Resend } from 'resend';
-import { ResendEmailProvider } from './resend-email.provider.js';
-import { EmailProviderError } from '../../../common/errors/email-provider.error.js';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-vi.mock('resend', () => ({
-  Resend: vi.fn(),
+// Untyped mocks accept any arguments and return values, as in Vitest.
+type AnyFn = (...args: any[]) => any;
+
+// ESM module mocks must be registered before the module under test is
+// imported, so the imports below are dynamic.
+jest.unstable_mockModule('resend', () => ({
+  Resend: jest.fn<AnyFn>(),
 }));
+
+const { Resend } = await import('resend');
+const { ResendEmailProvider } = await import('./resend-email.provider.js');
+const { EmailProviderError } = await import(
+  '../../../common/errors/email-provider.error.js'
+);
 
 describe('ResendEmailProvider', () => {
   const config = {
@@ -15,23 +23,23 @@ describe('ResendEmailProvider', () => {
   };
 
   const logger = {
-    log: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
+    log: jest.fn<AnyFn>(),
+    warn: jest.fn<AnyFn>(),
+    error: jest.fn<AnyFn>(),
   };
 
-  let sendMock: ReturnType<typeof vi.fn>;
+  let sendMock: jest.Mock<AnyFn>;
 
   beforeEach(() => {
-    sendMock = vi.fn();
-    vi.mocked(Resend).mockImplementation(function (this: any) {
+    sendMock = jest.fn<AnyFn>();
+    jest.mocked(Resend).mockImplementation(function (this: any) {
       this.emails = { send: sendMock };
       return this;
     } as never);
   });
 
   afterEach(() => {
-    vi.clearAllMocks();
+    jest.clearAllMocks();
   });
 
   it('sends an email and returns the Resend message id', async () => {
@@ -50,7 +58,7 @@ describe('ResendEmailProvider', () => {
     });
 
     expect(result).toEqual({ provider: 'resend', messageId: 'msg_123' });
-    expect(sendMock).toHaveBeenCalledOnce();
+    expect(sendMock).toHaveBeenCalledTimes(1);
     expect(sendMock).toHaveBeenCalledWith(
       expect.objectContaining({
         from: 'NotifyX <notifications@example.com>',

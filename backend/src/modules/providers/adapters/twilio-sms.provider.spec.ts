@@ -1,11 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import twilio from 'twilio';
-import { TwilioSmsProvider } from './twilio-sms.provider.js';
-import { SmsProviderError } from '../../../common/errors/sms-provider.error.js';
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-vi.mock('twilio', () => ({
-  default: vi.fn(),
+// Untyped mocks accept any arguments and return values, as in Vitest.
+type AnyFn = (...args: any[]) => any;
+
+// ESM module mocks must be registered before the module under test is
+// imported, so the imports below are dynamic.
+jest.unstable_mockModule('twilio', () => ({
+  default: jest.fn<AnyFn>(),
 }));
+
+const { default: twilio } = await import('twilio');
+const { TwilioSmsProvider } = await import('./twilio-sms.provider.js');
+const { SmsProviderError } = await import(
+  '../../../common/errors/sms-provider.error.js'
+);
 
 describe('TwilioSmsProvider', () => {
   const config = {
@@ -15,22 +23,22 @@ describe('TwilioSmsProvider', () => {
   };
 
   const logger = {
-    log: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
+    log: jest.fn<AnyFn>(),
+    warn: jest.fn<AnyFn>(),
+    error: jest.fn<AnyFn>(),
   };
 
-  let createMock: ReturnType<typeof vi.fn>;
+  let createMock: jest.Mock<AnyFn>;
 
   beforeEach(() => {
-    createMock = vi.fn();
-    vi.mocked(twilio).mockImplementation(
-      () => ({ messages: { create: createMock } }) as never,
+    createMock = jest.fn<AnyFn>();
+    jest.mocked(twilio).mockImplementation(
+      (() => ({ messages: { create: createMock } })) as never,
     );
   });
 
   afterEach(() => {
-    vi.clearAllMocks();
+    jest.clearAllMocks();
   });
 
   it('sends an SMS and maps queued to accepted', async () => {

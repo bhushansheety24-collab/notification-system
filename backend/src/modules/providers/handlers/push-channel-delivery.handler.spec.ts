@@ -1,12 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, jest } from '@jest/globals';
 import { UnrecoverableError } from 'bullmq';
 import { PushChannelDeliveryHandler } from './push-channel-delivery.handler.js';
 import type { PushProvider } from '../push/push-provider.js';
 import { NotificationChannel } from '../../notifications/notifications.enums.js';
 
+// Untyped mocks accept any arguments and return values, as in Vitest.
+type AnyFn = (...args: any[]) => any;
+
 describe('PushChannelDeliveryHandler', () => {
   it('delegates PUSH delivery to the push provider', async () => {
-    const send = vi.fn().mockResolvedValue({
+    const send = jest.fn<AnyFn>().mockResolvedValue({
       provider: 'firebase',
       messageIds: ['msg_123'],
       invalidTokens: [],
@@ -18,13 +21,13 @@ describe('PushChannelDeliveryHandler', () => {
     };
 
     const prisma = {
-      deviceToken: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      deviceToken: { deleteMany: jest.fn<AnyFn>().mockResolvedValue({ count: 0 }) },
     };
 
     const handler = new PushChannelDeliveryHandler(
       pushProvider,
       prisma as never,
-      { log: vi.fn(), warn: vi.fn() } as never,
+      { log: jest.fn<AnyFn>(), warn: jest.fn<AnyFn>() } as never,
     );
 
     const result = await handler.deliver({
@@ -55,7 +58,7 @@ describe('PushChannelDeliveryHandler', () => {
   });
 
   it('removes invalid device tokens', async () => {
-    const send = vi.fn().mockResolvedValue({
+    const send = jest.fn<AnyFn>().mockResolvedValue({
       provider: 'firebase',
       messageIds: ['msg_123'],
       invalidTokens: ['bad-token'],
@@ -66,7 +69,7 @@ describe('PushChannelDeliveryHandler', () => {
       send,
     };
 
-    const deleteMany = vi.fn().mockResolvedValue({ count: 1 });
+    const deleteMany = jest.fn<AnyFn>().mockResolvedValue({ count: 1 });
     const prisma = {
       deviceToken: { deleteMany },
     };
@@ -74,7 +77,7 @@ describe('PushChannelDeliveryHandler', () => {
     const handler = new PushChannelDeliveryHandler(
       pushProvider,
       prisma as never,
-      { log: vi.fn(), warn: vi.fn() } as never,
+      { log: jest.fn<AnyFn>(), warn: jest.fn<AnyFn>() } as never,
     );
 
     await handler.deliver({
@@ -97,9 +100,9 @@ describe('PushChannelDeliveryHandler', () => {
 
   it('throws when there are no device tokens', async () => {
     const handler = new PushChannelDeliveryHandler(
-      { provider: 'firebase', send: vi.fn() } as never,
-      { deviceToken: { deleteMany: vi.fn() } } as never,
-      { log: vi.fn(), warn: vi.fn() } as never,
+      { provider: 'firebase', send: jest.fn<AnyFn>() } as never,
+      { deviceToken: { deleteMany: jest.fn<AnyFn>() } } as never,
+      { log: jest.fn<AnyFn>(), warn: jest.fn<AnyFn>() } as never,
     );
 
     await expect(
@@ -119,9 +122,9 @@ describe('PushChannelDeliveryHandler', () => {
 
   it('throws an unrecoverable error for a non-push channel', async () => {
     const handler = new PushChannelDeliveryHandler(
-      { provider: 'firebase', send: vi.fn() } as never,
-      { deviceToken: { deleteMany: vi.fn() } } as never,
-      { log: vi.fn(), warn: vi.fn() } as never,
+      { provider: 'firebase', send: jest.fn<AnyFn>() } as never,
+      { deviceToken: { deleteMany: jest.fn<AnyFn>() } } as never,
+      { log: jest.fn<AnyFn>(), warn: jest.fn<AnyFn>() } as never,
     );
 
     await expect(

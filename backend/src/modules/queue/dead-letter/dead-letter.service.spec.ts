@@ -1,5 +1,9 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ConflictException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import type { AppLogger } from '../../../common/logger/app.logger.js';
 import type { AppConfigService } from '../../../config/app-config.service.js';
 import {
@@ -10,6 +14,9 @@ import type { NotificationQueueProducer } from '../producers/notification-queue.
 import type { RedisConnectionFactory } from '../redis/redis-connection.factory.js';
 import { FakePrisma } from '../../../../test/support/fake-prisma.js';
 import { DeadLetterService } from './dead-letter.service.js';
+
+// Untyped mocks accept any arguments and return values, as in Vitest.
+type AnyFn = (...args: any[]) => any;
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 
@@ -36,17 +43,17 @@ function createHarness() {
   )!;
 
   const queue = {
-    add: vi.fn().mockResolvedValue({ id: 'dlq-job' }),
-    close: vi.fn().mockResolvedValue(undefined),
-    on: vi.fn(),
+    add: jest.fn<AnyFn>().mockResolvedValue({ id: 'dlq-job' }),
+    close: jest.fn<AnyFn>().mockResolvedValue(undefined),
+    on: jest.fn<AnyFn>(),
   };
 
   const redisConnections = {
-    create: vi.fn(() => queue),
+    create: jest.fn<AnyFn>(() => queue),
   } as unknown as RedisConnectionFactory;
 
   const queueProducer = {
-    retryNotification: vi.fn().mockResolvedValue([
+    retryNotification: jest.fn<AnyFn>().mockResolvedValue([
       { channel: NotificationChannel.EMAIL, outcome: 'retried' },
     ]),
   } as unknown as NotificationQueueProducer;
@@ -58,12 +65,12 @@ function createHarness() {
   } as unknown as AppConfigService;
 
   const logger = {
-    log: vi.fn(),
-    error: vi.fn(),
-    warn: vi.fn(),
-    debug: vi.fn(),
-    verbose: vi.fn(),
-    fatal: vi.fn(),
+    log: jest.fn<AnyFn>(),
+    error: jest.fn<AnyFn>(),
+    warn: jest.fn<AnyFn>(),
+    debug: jest.fn<AnyFn>(),
+    verbose: jest.fn<AnyFn>(),
+    fatal: jest.fn<AnyFn>(),
   } as unknown as AppLogger;
 
   const service = new DeadLetterService(
@@ -112,7 +119,7 @@ describe('DeadLetterService', () => {
     expect(record.attemptsMade).toBe(3);
     expect(record.errorName).toBe('Error');
     expect(record.errorMessage).toBe('provider timeout');
-    expect(queue.add).toHaveBeenCalledOnce();
+    expect(queue.add).toHaveBeenCalledTimes(1);
     expect(queue.add).toHaveBeenCalledWith(
       'notification.dead-letter',
       expect.objectContaining({
@@ -231,5 +238,134 @@ describe('DeadLetterService', () => {
     await expect(service.replay(record.id)).rejects.toBeInstanceOf(
       ConflictException,
     );
+  });
+});
+
+describe('DeadLetterService (failure paths)', () => {
+  let harness: ReturnType<typeof createHarness>;
+
+  const recordFor = (h: ReturnType<typeof createHarness>, error: unknown) =>
+    h.service.record(
+      { id: 'job-1', attemptsMade: 2 },
+      {
+        id: h.delivery.id,
+        notificationId: h.notification.id,
+        channel: h.delivery.channel,
+      },
+      error,
+    );
+
+  const deliveryStatus = () =>
+    harness.prisma.deliveries.find((row) => row.id === harness.delivery.id)
+      ?.status;
+
+  beforeEach(() => {
+    harness = createHarness();
+  });
+
+  it('keeps the PostgreSQL record when the Redis copy fails', async () => {
+    harness.queue.add.mockRejectedValue(new Error('ECONNREFUSED'));
+
+    const record = await recordFor(harness, new Error('provider timeout'));
+
+    expect(harness.prisma.deadLetterJobs).toHaveLength(1);
+    expect(record.errorMessage).toBe('provider timeout');
+    expect(harness.logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'dead-letter.queue.enqueue.failed' }),
+    );
+  });
+
+  it('truncates very long provider error messages', async () => {
+    const record = await recordFor(harness, new Error('x'.repeat(5_000)));
+
+    expect(record.errorMessage).toHaveLength(1_000);
+  });
+
+  it('returns 404 when replaying an unknown dead letter', async () => {
+    await expect(harness.service.replay('missing')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('rejects a replay while the delivery job is still in flight', async () => {
+    const record = await recordFor(harness, new Error('provider timeout'));
+    jest
+      .mocked(harness.queueProducer.retryNotification)
+      .mockResolvedValue([
+        { channel: harness.delivery.channel, outcome: 'in-flight' },
+      ]);
+
+    await expect(harness.service.replay(record.id)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+
+    // Nothing was claimed: the operator can try again later.
+    expect(harness.prisma.deadLetterJobs[0].replayedAt).toBeNull();
+    expect(deliveryStatus()).toBe(NotificationStatus.FAILED);
+  });
+
+  it('returns 503 and leaves state untouched when Redis is unavailable', async () => {
+    const record = await recordFor(harness, new Error('provider timeout'));
+    jest
+      .mocked(harness.queueProducer.retryNotification)
+      .mockRejectedValue(new Error('Redis connection lost'));
+
+    await expect(harness.service.replay(record.id)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+
+    expect(harness.prisma.deadLetterJobs[0].replayedAt).toBeNull();
+    expect(deliveryStatus()).toBe(NotificationStatus.FAILED);
+  });
+
+  it('recreates the job when Redis no longer has it', async () => {
+    const record = await recordFor(harness, new Error('provider timeout'));
+    jest
+      .mocked(harness.queueProducer.retryNotification)
+      .mockResolvedValue([
+        { channel: harness.delivery.channel, outcome: 'created' },
+      ]);
+
+    const result = await harness.service.replay(record.id, 'corr-1');
+
+    expect(result.outcome).toBe('created');
+    expect(harness.queueProducer.retryNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ id: harness.notification.id }),
+      [expect.objectContaining({ id: harness.delivery.id })],
+      'corr-1',
+    );
+  });
+
+  it('claims earlier unresolved dead letters for the same delivery on replay', async () => {
+    const older = await recordFor(harness, new Error('first failure'));
+    const newer = await recordFor(harness, new Error('second failure'));
+
+    await harness.service.replay(newer.id);
+
+    // Both rows are marked replayed, so the older one cannot re-enqueue the
+    // same delivery a second time.
+    await expect(harness.service.replay(older.id)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+
+    const unresolved = await harness.service.list({ replayed: false } as never);
+    expect(unresolved.data).toHaveLength(0);
+  });
+
+  it('paginates the dead-letter list with a cursor', async () => {
+    for (let index = 0; index < 3; index += 1) {
+      await recordFor(harness, new Error(`failure ${index}`));
+    }
+
+    const first = await harness.service.list({ limit: 2 } as never);
+    expect(first.data).toHaveLength(2);
+    expect(first.meta).toMatchObject({ limit: 2, hasMore: true });
+
+    const second = await harness.service.list({
+      limit: 2,
+      cursor: first.meta.nextCursor,
+    } as never);
+    expect(second.data).toHaveLength(1);
+    expect(second.meta).toMatchObject({ hasMore: false, nextCursor: null });
   });
 });

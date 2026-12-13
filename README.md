@@ -1,5 +1,7 @@
 # NotifyX
 
+[![CI](https://github.com/bhushansheety24-collab/notification-system/actions/workflows/ci.yml/badge.svg)](https://github.com/bhushansheety24-collab/notification-system/actions/workflows/ci.yml)
+
 NotifyX is a multi-channel notification platform for Email, SMS, and Push delivery. It separates HTTP intake from asynchronous delivery, stores notification state in PostgreSQL, uses Redis/BullMQ as disposable transport, and tracks per-channel delivery attempts, retries, dead letters, and provider failover.
 
 Status: implemented and tested locally. Render deployment configuration is prepared, but the application has not been deployed or verified in this repository state.
@@ -357,7 +359,8 @@ cd backend
 npm run typecheck
 npm run lint
 npm run build
-npm test
+npm test            # Jest unit tests
+npm run test:cov    # unit tests + coverage report (backend/coverage/)
 npm run test:e2e
 RUN_REDIS_TESTS=1 npm run test:queue
 RUN_INFRA_TESTS=1 npm run test:infra
@@ -374,10 +377,12 @@ npm run build
 
 Test categories:
 
-- Unit tests: service, processor, provider, failover, rate limiter, dead letter
+- Unit tests (Jest + ts-jest): retry handling, dead-letter queue, job replay, rate limiting, circuit breaker, provider failover, providers and services. PostgreSQL, Redis/BullMQ and the email/SMS/push providers are mocked, so they need no running services.
 - E2E tests: API routing and validation
 - Queue tests: Redis-backed BullMQ behavior
 - Infrastructure tests: real PostgreSQL, Redis, and BullMQ
+
+GitHub Actions (`.github/workflows/ci.yml`) installs dependencies, type-checks, and runs the Jest unit tests with coverage on every push and pull request. Coverage floors for the core delivery modules are set in `backend/jest.config.mjs`.
 
 The infrastructure test requires a reachable Neon/PostgreSQL database. If it is unavailable, the suite is skipped or fails at connection time.
 
